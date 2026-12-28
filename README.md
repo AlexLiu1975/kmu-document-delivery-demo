@@ -67,3 +67,7 @@ npm run report:usage -- 90
 管理者使用 Firebase Authentication Email/Password 帳號，內部帳號地址為 {職號}@staff.kmu-document-delivery.invalid，介面只要求職號與密碼。啟用 Email/Password 後由專案管理者建立帳號，將 UID 登記在 staffAdmins/{UID}，欄位 enabled:true、employeeNumber:管理職號。瀏覽器不能建立或修改此授權名單；只有 password 登入且 UID 名單啟用者能讀取 usageRecords。原 Google 報表授權不再授予紀錄讀取權限。
 
 管理職號登入後，登入狀態保存在本機瀏覽器（localStorage／Firebase 本機保存），同一台電腦的其他分頁共用，自登入起8小時自動登出（不因操作延長）；一般職號維持閒置10分鐘自動登出。登入後可在頁首「修改管理密碼」設定至少8字元的新密碼。忘記密碼時請聯絡專案管理者重設。初始密碼不得提交 GitHub 或放在公開網站。
+
+## 密件註記
+
+管理職號可在最近收文結果或公文查詢明細中按「標記為密件」／「取消密件標記」。創稿、收文圖形索引左上角顯示紅色「密」，不影響原有四態顏色或收文／退文／歸檔流程。密件註記儲存在獨立的 `confidentialDocuments` 集合，僅事務組管理者可讀寫，普通查詢不返回註記。僅已登記的文號可標記，舊資料預設無標記。請先部署新版 Firestore 規則，再合併前端；規則尚未部署時，密件功能會停用但原公文流程仍可使用。公開測試版不得輸入真實密件、公文或個資。
