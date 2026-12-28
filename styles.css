@@ -210,3 +210,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .index-returned { color: #b45309; }
 .document-cell.index-returned { border: 2px solid #d97706; background: #ffedd5; color: #9a4700; }
 .document-cell.index-returned::after { content: "↩"; position: absolute; top: 2px; right: 5px; }
+
+/* Staff-only confidentiality marker; status color and right-hand cue are unchanged. */
+.document-cell .confidential-marker {
+  position: absolute; top: 3px; left: 5px; color: #dc2626;
+  font: 900 14px/1.1 -apple-system, BlinkMacSystemFont, 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+  pointer-events: none;
+}
+.confidential-label { color: #b91c1c; font-weight: 800; }
+.confidential-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
