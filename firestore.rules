@@ -150,6 +150,20 @@ service cloud.firestore {
       }
     }
 
+    // Confidential metadata is deliberately separated from ordinary document queries.
+    match /confidentialDocuments/{documentNumber} {
+      allow get, list: if staffSession();
+      allow create, update: if staffSessionFor(request.resource.data.updatedBy)
+        && validDocumentNumber(documentNumber)
+        && exists(/databases/$(database)/documents/documents/$(documentNumber))
+        && request.resource.data.keys().hasAll(['documentNumber', 'confidential', 'updatedBy', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['documentNumber', 'confidential', 'updatedBy', 'updatedAt'])
+        && request.resource.data.documentNumber == documentNumber
+        && request.resource.data.confidential is bool
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
     function staffReportAdmin() {
       return staffSession();
     }
