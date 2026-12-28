@@ -105,6 +105,11 @@
     return selected;
   }
 
+  // Confidentiality is independent of the document status and restricted to staff.
+  function hasConfidentialMarker(state, number, staffAccess) {
+    return Boolean(staffAccess && state.confidentialReady && state.confidential && state.confidential[number] === true);
+  }
+
   function emptyState() {
     return { version: 1, documents: [], history: [] };
   }
@@ -269,6 +274,7 @@
     REASONS: REASONS,
     STATUS: STATUS,
     emptyState: emptyState,
+    hasConfidentialMarker: hasConfidentialMarker,
     statusLabel: statusLabel,
     statusClass: statusClass,
     shouldReceiveFromMatrix: shouldReceiveFromMatrix,
@@ -394,6 +400,25 @@
         catch (error) { notify(mutationErrorMessage(error), true); }
       }));
     }
+    if (canAccessStaff(role, currentAssignee)) {
+      var confidentialActions = el('div', 'confidential-actions');
+      if (state.confidentialReady) {
+        var marked = hasConfidentialMarker(state, record.documentNumber, true);
+        if (marked) confidentialActions.appendChild(el('strong', 'confidential-label', '密｜密件'));
+        var toggle = actionButton(marked ? '取消密件標記' : '標記為密件', 'secondary confidential-toggle', async function () {
+          toggle.disabled = true;
+          try {
+            await firebaseStore.setConfidential(record.documentNumber, currentAssignee, !marked);
+            notify(marked ? '已取消密件標記。' : '已標記為密件。');
+          } catch (error) { notify(firebaseErrorMessage(error), true); }
+          finally { toggle.disabled = false; }
+        });
+        confidentialActions.appendChild(toggle);
+      } else {
+        confidentialActions.appendChild(el('small', '', '密件註記尚未同步'));
+      }
+      wrap.appendChild(confidentialActions);
+    }
     return wrap;
   }
 
@@ -441,6 +466,12 @@
       button.dataset.documentNumber = number;
       var record = findDocument(number);
       button.title = number + '｜' + statusLabel(record ? record.status : 'P') + (record && record.latestRejectionReason ? '｜最近退文：' + record.latestRejectionReason + '｜' + (record.lastReturnDate || '') : '');
+      if (hasConfidentialMarker(state, number, canAccessStaff(role, currentAssignee))) {
+        var marker = el('span', 'confidential-marker', '密');
+        marker.setAttribute('aria-hidden', 'true');
+        button.appendChild(marker);
+        button.title += '｜密件';
+      }
       button.setAttribute('aria-label', button.title);
       body.appendChild(button);
     }
@@ -582,6 +613,7 @@
       var row = el('article', 'case-row');
       var info = el('div');
       info.appendChild(el('strong', '', record.documentNumber));
+      if (hasConfidentialMarker(state, record.documentNumber, true)) info.appendChild(el('span', 'confidential-label', '密'));
       var badge = el('span', 'badge', statusLabel(record.status));
       badge.dataset.status = statusModel.normalize(record.status);
       info.appendChild(badge);
@@ -713,6 +745,7 @@
     byId('tab-manage').hidden = false;
     byId('usage-report-button').hidden = !staffAccess;
     byId('staff-password-change').hidden = !staffAccess;
+    byId('confidential-legend').hidden = !staffAccess;
     var activePanel = document.querySelector('.panel.active');
     if (!activePanel || panels.indexOf(activePanel.id.replace('panel-', '')) < 0) activate(panels[0]);
     renderManage();

@@ -19,7 +19,8 @@ import {
   orderBy,
   query,
   runTransaction,
-  serverTimestamp
+  serverTimestamp,
+  setDoc
 } from 'https://www.gstatic.com/firebasejs/12.16.0/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
 
@@ -202,10 +203,27 @@ async function queryDocument(number) {
   }
 }
 
+async function setConfidential(number, actor, confidential) {
+  const session = requireSession(actor);
+  const normalized = core.validateDocumentNumber(number);
+  if (typeof confidential !== 'boolean') throw new Error('密件註記格式錯誤。');
+  const staff = await staffSession();
+  if (!staff || staff.uid !== session.uid || staff.employeeNumber !== session.actor) {
+    throw new Error('只有事務組管理者可以設定密件。');
+  }
+  // Never place this flag in the documents collection: exact-number queries are accessible to general users.
+  await setDoc(doc(database, 'confidentialDocuments', normalized), {
+    documentNumber: normalized, confidential, updatedBy: session.actor, updatedAt: serverTimestamp()
+  });
+}
+
 function subscribe(onData, onError) {
   let documents = [];
   let history = [];
-  const publish = () => onData({ documents, history });
+  let confidential = Object.create(null);
+  let confidentialReady = false;
+  let active = true;
+  const publish = () => { if (active) onData({ documents, history, confidential, confidentialReady }); };
   const handleError = (error) => onError(error);
   const stopDocuments = onSnapshot(
     query(collection(database, 'documents'), orderBy('updatedAt', 'desc')),
@@ -223,9 +241,29 @@ function subscribe(onData, onError) {
     },
     handleError
   );
+  const stopConfidential = onSnapshot(
+    collection(database, 'confidentialDocuments'),
+    (snapshot) => {
+      confidential = Object.create(null);
+      snapshot.docs.forEach((item) => {
+        if (item.data().confidential === true) confidential[item.id] = true;
+      });
+      confidentialReady = true;
+      publish();
+    },
+    () => {
+      // If rules are not yet deployed, fail closed without interrupting the normal document workflow.
+      confidential = Object.create(null);
+      confidentialReady = false;
+      publish();
+    }
+  );
   return () => {
+    active = false;
     stopDocuments();
     stopEvents();
+    stopConfidential();
+    confidential = Object.create(null);
   };
 }
 
@@ -239,6 +277,7 @@ window.firebaseDocumentStore = {
   logout,
   queryDocument,
   subscribe,
+  setConfidential,
   receive: (number, actor) => mutate(number, actor, 'RECEIVE', ''),
   reject: (number, actor, reason) => mutate(number, actor, 'REJECT', reason),
   archive: (number, actor) => mutate(number, actor, 'ARCHIVE', '')

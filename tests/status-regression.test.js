@@ -59,3 +59,20 @@ test('returned matrix cell can be re-received by staff without creating a duplic
  assert.equal(app.shouldReceiveFromMatrix({ status: 'R' }, true), false);
  assert.equal(app.shouldReceiveFromMatrix({ status: 'A' }, true), false);
 });
+
+ test('confidential marker is independent for draft and received numbers, and is staff-only', () => {
+  const draft = app.buildDocumentNumber('115', '110', 3806);
+  const incoming = app.buildDocumentNumber('115', '000', 3806);
+  for (const status of ['P', 'R', 'B', 'A']) {
+    const state = { documents: [{documentNumber:draft,status},{documentNumber:incoming,status}], confidentialReady:true, confidential:{[draft]:true,[incoming]:true} };
+    assert.equal(app.hasConfidentialMarker(state, draft, true), true);
+    assert.equal(app.hasConfidentialMarker(state, incoming, true), true);
+    assert.equal(app.hasConfidentialMarker(state, draft, false), false);
+    state.confidential[draft] = false;
+    assert.equal(app.hasConfidentialMarker(state, draft, true), false);
+    assert.equal(app.hasConfidentialMarker(state, incoming, true), true);
+    state.confidentialReady = false;
+    assert.equal(app.hasConfidentialMarker(state, incoming, true), false);
+  }
+  assert.equal(app.hasConfidentialMarker(app.emptyState(), draft, true), false);
+});

@@ -17,6 +17,7 @@ const {
   getDoc,
   query,
   setDoc,
+  serverTimestamp,
   Timestamp,
   updateDoc
 } = require('firebase/firestore');
@@ -279,4 +280,37 @@ test('password staff UID grants reports; typed employee number cannot grant acce
  const admin=environment.authenticatedContext('staff-a',claims).firestore();
  await assertSucceeds(getDocs(collection(admin,'usageRecords')));await assertSucceeds(getDoc(doc(admin,'staffAdmins/staff-a')));await assertFails(setDoc(doc(admin,'staffAdmins/staff-a'),{enabled:true,employeeNumber:'1107054'}));
  for(const [uid,token] of [['staff-a',{firebase:{sign_in_provider:'anonymous'}}],['disabled',claims],['outsider',{...claims,employeeNumber:'1115034'}]])await assertFails(getDoc(doc(environment.authenticatedContext(uid,token).firestore(),'usageRecords/private')));
+});
+
+
+test('confidential markers are independent, staff-only, and require a registered document', async () => {
+  const staff = staffDb();
+  const general = environment.authenticatedContext('general-reader').firestore();
+  const unauthenticated = environment.unauthenticatedContext().firestore();
+  const unauthorizedPassword = staffDb('unapproved-uid');
+  const draft = '1151100016';
+  const incoming = '1150000016';
+  await assertSucceeds(setDoc(doc(staff, 'documents', draft), documentData()));
+  await assertSucceeds(setDoc(doc(staff, 'documents', incoming), documentData({documentNumber:incoming,typeCode:'00'})));
+  const flag = (number, confidential = true) => ({documentNumber:number, confidential, updatedBy:'1115034', updatedAt:serverTimestamp()});
+  for (const number of [draft, incoming]) {
+    const staffFlag = doc(staff, 'confidentialDocuments', number);
+    await assertSucceeds(setDoc(staffFlag, flag(number)));
+    await assertSucceeds(getDoc(staffFlag));
+    await assertFails(getDoc(doc(general, 'confidentialDocuments', number)));
+    await assertFails(getDoc(doc(unauthenticated, 'confidentialDocuments', number)));
+    await assertFails(getDoc(doc(unauthorizedPassword, 'confidentialDocuments', number)));
+    await assertFails(setDoc(doc(general, 'confidentialDocuments', number), flag(number, false)));
+    await assertFails(setDoc(doc(unauthorizedPassword, 'confidentialDocuments', number), flag(number, false)));
+    await assertFails(setDoc(staffFlag, {...flag(number),extra:'not allowed'}));
+    await assertFails(setDoc(staffFlag, {...flag(number),updatedBy:'1107054'}));
+    await assertFails(setDoc(staffFlag, {...flag(number),confidential:'yes'}));
+    await assertFails(deleteDoc(staffFlag));
+    const ordinary = await assertSucceeds(getDoc(doc(general, 'documents', number)));
+    if ('confidential' in ordinary.data()) throw new Error('Confidential flag leaked into ordinary document');
+    await assertSucceeds(setDoc(staffFlag, flag(number, false)));
+  }
+  await assertSucceeds(getDocs(collection(staff, 'confidentialDocuments')));
+  await assertFails(getDocs(collection(general, 'confidentialDocuments')));
+  await assertFails(setDoc(doc(staff, 'confidentialDocuments', '1151109999'), flag('1151109999')));
 });
